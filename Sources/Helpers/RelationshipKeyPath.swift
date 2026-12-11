@@ -19,12 +19,13 @@ struct RelationshipKeyPath: Hashable {
     ) {
         let splittedKeyPath = keyPath.split(separator: ".")
 
-        guard let first = splittedKeyPath.first, let last = splittedKeyPath.last else {
+        guard splittedKeyPath.count == 2 else {
+            assertionFailure("Only `relationship.property` key paths are supported: \(keyPath)")
             return nil
         }
 
-        sourcePropertyName = String(first)
-        destinationPropertyName = String(last)
+        sourcePropertyName = String(splittedKeyPath[0])
+        destinationPropertyName = String(splittedKeyPath[1])
 
         guard let relationship = relationships[sourcePropertyName],
               let destination = relationship.destinationEntity?.name,
@@ -34,10 +35,6 @@ struct RelationshipKeyPath: Hashable {
 
         destinationEntityName = destination
         inverseRelationshipKeyPath = inverse
-
-        [sourcePropertyName, destinationEntityName, destinationPropertyName].forEach { property in
-            assert(!property.isEmpty, "Invalid key path is used")
-        }
     }
 
     // MARK: - Properties
@@ -59,24 +56,23 @@ struct RelationshipKeyPath: Hashable {
 extension Set where Element: NSManagedObject {
     /// Iterates over the objects and returns the object IDs that matched our observing keyPaths.
     /// - Parameter keyPaths: The keyPaths to observe changes for.
-    func updatedObjectIDs(for keyPaths: Set<RelationshipKeyPath>) -> Set<NSManagedObjectID>? {
+    func updatedObjectIDs(for keyPaths: Set<RelationshipKeyPath>) -> Set<NSManagedObjectID> {
         var objectIDs: Set<NSManagedObjectID> = []
 
-        forEach { object in
-            guard let changedRelationshipKeyPath = object.changedKeyPath(from: keyPaths) else {
-                return
+        for object in self {
+            guard let keyPath = object.changedKeyPath(from: keyPaths) else {
+                continue
             }
 
-            let value = object.value(forKey: changedRelationshipKeyPath.inverseRelationshipKeyPath)
-            if let toManyObjects = value as? Set<NSManagedObject> {
-                toManyObjects.forEach {
-                    objectIDs.insert($0.objectID)
-                }
-            } else if let toOneObject = value as? NSManagedObject {
+            switch object.value(forKey: keyPath.inverseRelationshipKeyPath) {
+            case let toManyObjects as Set<NSManagedObject>:
+                objectIDs.formUnion(toManyObjects.map(\.objectID))
+            case let toOneObject as NSManagedObject:
                 objectIDs.insert(toOneObject.objectID)
-            } else {
-                assertionFailure("Invalid relationship observed for keyPath: \(changedRelationshipKeyPath)")
-                return
+            case nil:
+                continue
+            default:
+                assertionFailure("Invalid relationship observed for keyPath: \(keyPath)")
             }
         }
 
@@ -93,7 +89,7 @@ private extension NSManagedObject {
     /// - Returns: The matching relationship key path if found. Otherwise, `nil`.
     func changedKeyPath(from keyPaths: Set<RelationshipKeyPath>) -> RelationshipKeyPath? {
         keyPaths.first { keyPath -> Bool in
-            guard keyPath.destinationEntityName == entity.name! ||
+            guard keyPath.destinationEntityName == entity.name ||
                   keyPath.destinationEntityName == entity.superentity?.name else {
                 return false
             }

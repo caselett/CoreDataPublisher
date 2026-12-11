@@ -7,7 +7,7 @@
 
 import Combine
 
-extension CoreDataPublisher {
+public extension CoreDataPublisher {
     func replacingError(_ errorReplace: Output = []) -> AnyPublisher<Output, Never> {
         replaceError(with: errorReplace).eraseToAnyPublisher()
     }

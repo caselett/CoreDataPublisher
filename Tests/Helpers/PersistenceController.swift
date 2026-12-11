@@ -8,6 +8,7 @@
 import CoreData
 import Foundation
 
+@MainActor
 class PersistenceController {
     static let controller = PersistenceController(withName: PersistentContainerName.testModel, inMemory: true)
 
