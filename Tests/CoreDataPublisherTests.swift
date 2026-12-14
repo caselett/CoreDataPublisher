@@ -141,6 +141,42 @@ struct CoreDataPublisherTests {
     }
 
     @Test(arguments: [true, false])
+    func wholeRelationshipKeyPath(observeDates: Bool) async throws {
+        let publisher = CoreDataPublisher(
+            request: Item.fetchRequest(),
+            relationshipKeyPathsForRefreshing: observeDates ? [#keyPath(Item.dates)] : [],
+            context: viewContext
+        ).map { $0.map(ItemModel.init) }
+
+        let testPublisher = TestPublisher(publisher.assertNoFailure())
+
+        let name = UUID().uuidString
+        let item = Item(context: viewContext)
+        item.name = name
+        let itemDates = ItemDates(context: viewContext)
+        itemDates.date = Date()
+        item.addToDates(itemDates)
+
+        try saveContext()
+
+        _ = try await testPublisher.publisher.wait { $0.contains { $0.name == name } }
+
+        let date = Date(timeIntervalSinceNow: 60)
+        itemDates.date = date
+
+        try saveContext()
+
+        if observeDates {
+            let values = try await testPublisher.publisher.wait { $0.contains { $0.dates.contains(date) } }
+            #expect(values.contains { $0.name == name && $0.dates.contains(date) })
+        } else {
+            await #expect(throws: TaskTimeoutError.timedOut) {
+                try await testPublisher.publisher.wait(timeout: 1) { $0.contains { $0.dates.contains(date) } }
+            }
+        }
+    }
+
+    @Test(arguments: [true, false])
     func relationshipKeyPaths(useRelationshipKeyPaths: Bool) async throws {
         let publisher = CoreDataPublisher(
             request: Item.fetchRequest(),

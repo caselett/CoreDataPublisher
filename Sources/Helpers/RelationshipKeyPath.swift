@@ -19,13 +19,13 @@ struct RelationshipKeyPath: Hashable {
     ) {
         let splittedKeyPath = keyPath.split(separator: ".")
 
-        guard splittedKeyPath.count == 2 else {
-            assertionFailure("Only `relationship.property` key paths are supported: \(keyPath)")
+        guard (1...2).contains(splittedKeyPath.count) else {
+            assertionFailure("Only `relationship` or `relationship.property` key paths are supported: \(keyPath)")
             return nil
         }
 
         sourcePropertyName = String(splittedKeyPath[0])
-        destinationPropertyName = String(splittedKeyPath[1])
+        destinationPropertyName = splittedKeyPath.count == 2 ? String(splittedKeyPath[1]) : nil
 
         guard let relationship = relationships[sourcePropertyName],
               let destination = relationship.destinationEntity?.name,
@@ -44,8 +44,8 @@ struct RelationshipKeyPath: Hashable {
 
     let destinationEntityName: String
 
-    /// The destination property name we're observing
-    let destinationPropertyName: String
+    /// The destination property name we're observing, or `nil` to observe any property
+    let destinationPropertyName: String?
 
     /// The inverse property name of this relationship. Can be used to get the affected object IDs.
     let inverseRelationshipKeyPath: String
@@ -94,7 +94,13 @@ private extension NSManagedObject {
                 return false
             }
 
-            return changedValues().keys.contains(keyPath.destinationPropertyName)
+            let changedKeys = changedValues().keys
+
+            guard let property = keyPath.destinationPropertyName else {
+                return !changedKeys.isEmpty
+            }
+
+            return changedKeys.contains(property)
         }
     }
 }
